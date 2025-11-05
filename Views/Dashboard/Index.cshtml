@@ -1,0 +1,178 @@
+@model RelatoriosCondominio.Models.DashBoardData
+@{
+    ViewData["Title"] = "Meu Painel";
+}
+
+<link rel="stylesheet" href="~/css/dashboard.css" />
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<div class="header">
+    <h2>
+        <svg xmlns="http://www.w3.org/2000/svg" style="vertical-align: middle;" width="20" height="20" fill="white" class="bi bi-bar-chart" viewBox="0 0 16 16">
+            <path d="M0 0h1v15h15v1H0V0z"/>
+            <path d="M2 11h1v4H2v-4zm3-6h1v10H5V5zm3 3h1v7H8V8zm3-5h1v12h-1V3z"/>
+        </svg> Meu Painel
+    </h2>
+    <small>Visão geral das suas informações</small>
+</div>
+
+<main class="main-content">
+    <!-- Seleção de período -->
+    <div class="period-selector">
+        <button class="btn">Última Semana</button>
+        <button class="btn selected">Último Mês</button>
+        <button class="btn">Último Ano</button>
+    </div>
+
+    <!-- Cards principais -->
+    <div class="cards">
+        <div class="card green">
+            <span class="icon">✔️</span>
+            <h3>Pagamentos em Dia</h3>
+            <p>@Model.PagamentosDia/@Model.TotalPagamentosDia</p>
+        </div>
+        <div class="card blue">
+            <span class="icon">🔔</span>
+            <h3>Avisos Lidos</h3>
+            <p>@Model.AvisosLidos/@Model.TotalAvisos</p>
+        </div>
+        <div class="card purple">
+            <span class="icon">🛡️</span>
+            <h3>Acessos este Mês</h3>
+            <p>@Model.AcessosMes</p>
+        </div>
+        <div class="card orange">
+            <span class="icon">📅</span>
+            <h3>Reservas Ativas</h3>
+            <p>@Model.ReservasAtivas</p>
+        </div>
+    </div>
+
+    <!-- Tabs -->
+    <div class="tabs">
+        <button class="tab selected" data-tab="geral">Visão Geral</button>
+        <button class="tab" data-tab="moradores">Moradores</button>
+        <button class="tab" data-tab="acessos">Acessos</button>
+    </div>
+
+    <!-- Conteúdos das Tabs -->
+    <div class="content geral" id="geralContent">
+        <div class="chart-container">
+            <h4>Atividade Geral - Últimos 7 Dias</h4>
+            <small>Pagamentos, avisos e acessos</small>
+            <canvas id="pagamentosChart"></canvas>
+        </div>
+    </div>
+
+    <div class="content moradores" id="moradoresContent" style="display: none;">
+        <div class="chart-container">
+            <h4>Distribuição de Moradores</h4>
+            <canvas id="graficoMoradores"></canvas>
+        </div>
+        <div class="chart-container">
+            <h4>Ocupação por Bloco</h4>
+            <canvas id="graficoBlocos"></canvas>
+        </div>
+    </div>
+
+    <div class="content acessos" id="acessosContent" style="display: none;">
+        <!-- Conteúdo de Acessos -->
+    </div>
+
+    <!-- Cards inferiores -->
+    <div class="bottom-cards">
+        <div class="card white">
+            <h4>Ocupação Total</h4>
+            <p>@Model.UnidadesOcupadas/@Model.TotalUnidades unidades</p>
+            <p>@Model.PercentualOcupacao% de ocupação</p>
+        </div>
+        <div class="card white">
+            <h4>Engajamento</h4>
+            <p>@Model.EngajamentoPercentual%<br/>Moradores ativos</p>
+        </div>
+    </div>
+</main>
+
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const tabs = document.querySelectorAll('.tab');
+    const contentSections = document.querySelectorAll('.content');
+
+    tabs.forEach(tab => {
+        tab.addEventListener('click', function() {
+            contentSections.forEach(section => section.style.display = 'none');
+            tabs.forEach(t => t.classList.remove('selected'));
+
+            const tabId = tab.getAttribute('data-tab');
+            document.querySelector(`#${tabId}Content`).style.display = 'block';
+            tab.classList.add('selected');
+
+            if (tabId === 'moradores') {
+                fetch('/Dashboard/ObterDadosMoradores')
+                    .then(response => response.json())
+                    .then(data => {
+                        atualizarGraficoMoradores(data);
+                        atualizarGraficoBlocos(data);
+                    })
+                    .catch(error => console.error(error));
+            }
+        });
+    });
+
+    // Gráfico Atividade Geral
+    const ctxGeral = document.getElementById('pagamentosChart').getContext('2d');
+    const pagamentosData = @Html.Raw(Json.Serialize(Model.PagamentosUltimos7Dias));
+
+    new Chart(ctxGeral, {
+        type: 'bar',
+        data: {
+            labels: ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'],
+            datasets: [{
+                label: 'Pagamentos',
+                data: pagamentosData,
+                backgroundColor: '#00c853',
+            }]
+        },
+        options: {
+            responsive: true,
+            plugins: { legend: { display: true } },
+            scales: { y: { beginAtZero: true } }
+        }
+    });
+
+    function atualizarGraficoMoradores(data) {
+        const ctx = document.getElementById('graficoMoradores').getContext('2d');
+        if (window.graficoMoradores) window.graficoMoradores.destroy();
+        window.graficoMoradores = new Chart(ctx, {
+            type: 'bar',
+            data: {
+                labels: ['Proprietários', 'Locatários'],
+                datasets: [{
+                    label: 'Distribuição de Moradores',
+                    data: [data.proprietarios, data.locatarios],
+                    backgroundColor: ['#4CAF50', '#9C27B0']
+                }]
+            },
+            options: { indexAxis: 'y', responsive: true, scales: { x: { beginAtZero: true, max: 100 } } }
+        });
+    }
+
+    function atualizarGraficoBlocos(data) {
+        const ctx = document.getElementById('graficoBlocos').getContext('2d');
+        if (window.graficoBlocos) window.graficoBlocos.destroy();
+        window.graficoBlocos = new Chart(ctx, {
+            type: 'bar',
+            data: {
+                labels: ['Bloco A', 'Bloco B', 'Bloco C', 'Bloco D'],
+                datasets: [{
+                    label: 'Ocupação por Bloco',
+                    data: [data.blocoA, data.blocoB, data.blocoC, data.blocoD],
+                    backgroundColor: '#00c853'
+                }]
+            },
+            options: { responsive: true, scales: { y: { beginAtZero: true } } }
+        });
+    }
+});
+</script>
